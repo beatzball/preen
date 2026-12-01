@@ -493,22 +493,24 @@ if cols > 0:
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, cols, 0, 0))
 p = subprocess.Popen(sys.argv[1:], stdin=subprocess.DEVNULL,
                      stdout=slave, stderr=slave)
-os.close(slave)
 out, timed_out = b"", False
 while True:
     left = deadline - time.monotonic()
     if left <= 0:
         timed_out = True
         break
-    if not select.select([master], [], [], left)[0]:
+    # macOS can discard unread output when the last slave descriptor closes.
+    # Keep ours open until the child exits and the master has drained.
+    wait = 0 if p.poll() is not None else min(left, 0.05)
+    if not select.select([master], [], [], wait)[0]:
+        if wait == 0:
+            break
         continue
-    try:
-        chunk = os.read(master, 65536)
-    except OSError:  # the pty raises EIO instead of EOF when the child exits
-        break
+    chunk = os.read(master, 65536)
     if not chunk:
         break
     out += chunk
+os.close(slave)
 os.close(master)
 if timed_out:
     p.kill()
