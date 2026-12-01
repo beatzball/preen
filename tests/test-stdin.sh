@@ -44,6 +44,9 @@ assert_eq "$got" "delta" "a bare @@ hunk header goes to delta"
 got="$(printf -- '--- a/x\n+++ b/x\n@@ -0,0 +1 @@\n' | rendered_by)"
 assert_eq "$got" "delta" "a --- and +++ pair goes to delta"
 
+got="$(printf '{intro}\ndiff --git a/x b/x\n' | rendered_by)"
+assert_eq "$got" "delta" "diff detection runs before the leading brace check"
+
 # ---- and the one that must NOT be read as a diff ----------------------------
 # Markdown uses --- for a horizontal rule and for frontmatter. On its own it
 # must not count, or half of anyone's notes would go to delta.
