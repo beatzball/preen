@@ -10,6 +10,7 @@ cat > "$box/glow" <<'EOF'
 #!/bin/sh
 case "$1" in --version) printf 'glow version 3.0.0\n'; exit 0 ;; esac
 printf '%s\n' "$4" > "$JSON_GLOW_WIDTH"
+printf '%s\n' "$5" > "$JSON_GLOW_FILE"
 cat "$5"
 EOF
 cat > "$box/less" <<'EOF'
@@ -19,7 +20,7 @@ cat
 EOF
 chmod +x "$box/glow" "$box/less"
 export PATH="$box:$PATH"
-export JSON_GLOW_WIDTH="$box/width" JSON_PAGER_MARK="$box/paged"
+export JSON_GLOW_WIDTH="$box/width" JSON_GLOW_FILE="$box/rendered" JSON_PAGER_MARK="$box/paged"
 
 object='{"nested":{"ok":true}}'
 long_dir="$box/workspaces/terminal-tools/preen/integration-fixtures/narrow-terminal/very-long-project-directory"
@@ -60,6 +61,20 @@ if command -v jq >/dev/null; then
 
   out="$(/bin/bash "$PREEN" "$long_path" | strip_ansi)"
   assert_contains "$out" $'\n  "nested": {' "a named .json file is indented"
+
+  config="$box/tsconfig.json"
+  cat > "$config" <<'EOF'
+{
+  "compilerOptions": {
+    "paths": { "@app/*": ["./src/*"] },
+  },
+  "include": ["src/**/*.ts"],
+}
+EOF
+  out="$(/bin/bash "$PREEN" "$config" 2>"$box/stderr")"
+  assert_eq "$(cat "$JSON_GLOW_FILE")" "$config" "named JSONC falls back through its original path"
+  assert_eq "$out" "$(cat "$config")" "named JSONC fallback receives both glob strings verbatim"
+  assert_eq "$(cat "$box/stderr")" "" "named JSONC fallback stays quiet"
 
   out="$(printf '%s\n' "$long_json" | COLUMNS=40 /bin/bash "$PREEN" - | strip_ansi)"
   assert_contains "$out" $'\n  "path": '"\"$long_path\"" \

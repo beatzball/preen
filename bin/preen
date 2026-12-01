@@ -808,7 +808,7 @@ pager() {
 
 render_text_input() {
   local input="$1" width="$WIDTH" pretty="$PREEN_BUFDIR/pretty.json"
-  local fenced="$PREEN_BUFDIR/fenced.md"
+  local render_file="${2:-$input}" fenced="$PREEN_BUFDIR/fenced.md"
   if looks_like_json "$input"; then
     if command -v jq >/dev/null; then
       # jq can emit earlier values before reporting a bad one later. Page
@@ -821,13 +821,13 @@ render_text_input() {
       # The code fence ends at EOF. Disable Glow's wrapping to keep long
       # strings whole in the output and let the terminal handle display.
       if { printf '%s\n' '~~~json'; strip_ansi < "$input"; } > "$fenced"; then
-        input="$fenced"
+        render_file="$fenced"
         width=0
       fi
     fi
   fi
   need_glow
-  render_md "$width" "$input" | pager
+  render_md "$width" "$render_file" | pager
 }
 
 # PREEN_BUF and PREEN_BUFDIR are global on purpose: the EXIT trap runs after the
@@ -853,7 +853,9 @@ render_input() {
     command -v delta >/dev/null || die "delta is not installed"
     delta_pipe "$(layout_mode)" "$WIDTH" < "$PREEN_BUF" | pager
   else
-    render_text_input "$PREEN_BUF"
+    # Glow uses the extension to decide whether to interpret Markdown.
+    # Keep the original filename for a named file's fallback.
+    render_text_input "$PREEN_BUF" "$@"
   fi
 }
 

@@ -59,8 +59,8 @@ preen scan.json
 If the first non-whitespace character is `{` or `[`, preen tries JSON.
 It removes ANSI colors before checking, so output from `jq -C` works too.
 With `jq` installed, preen indents and colors the result and shows every
-value in newline-delimited JSON. If parsing fails, preen renders the original
-input as Markdown.
+value in newline-delimited JSON. If parsing fails, Glow renders piped input
+as Markdown or opens the original named file directly.
 
 `jq` is optional. Without it, Glow colors the JSON using its original
 indentation.
