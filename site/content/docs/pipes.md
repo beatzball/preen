@@ -1,6 +1,6 @@
 ---
 title: Pipes
-description: Pipe a diff or some markdown into preen and it renders it, paged.
+description: Pipe a diff, JSON, or Markdown into preen to render it in your terminal.
 sidebar:
   order: 3
 ---
@@ -32,7 +32,8 @@ unified diff always has:
 - an `@@ ... @@` hunk header, **or**
 - a `--- ` line **and** a `+++ ` line
 
-Any one of those means `delta`. Anything else means `glow`.
+Any one of those means `delta`. After the diff check, preen looks for JSON
+objects and arrays. Other input goes to `glow` as Markdown.
 
 The `--- ` test needs `+++ ` alongside it because markdown uses `---` too — for
 a horizontal rule, and for the top of a frontmatter block. On its own it would
@@ -45,6 +46,24 @@ diff would be read as markdown. This works:
 ```sh
 git diff --color=always | preen
 ```
+
+## JSON
+
+Pipe JSON into preen or open a `.json` file directly:
+
+```sh
+tool scan --json | preen
+preen scan.json
+```
+
+If the first non-whitespace character is `{` or `[`, preen tries JSON.
+It removes ANSI colors before checking, so output from `jq -C` works too.
+With `jq` installed, preen indents and colors the result and shows every
+value in newline-delimited JSON. If parsing fails, preen renders the original
+input as Markdown.
+
+`jq` is optional. Without it, Glow colors the JSON using its original
+indentation.
 
 ## Terminal or pipe
 
@@ -81,9 +100,8 @@ those two are the only way to choose. See
 
 ## What it needs
 
-Only the renderer it actually reaches for. A piped diff needs `delta` and does
-not touch `glow`; piped markdown needs `glow` 3 or newer and does not touch
-`delta`. Neither needs `fzf`, and neither needs to be in a git repository.
+A piped diff needs `delta`. Markdown and JSON without `jq` need `glow` 3
+or newer. These commands work without `fzf` and outside a git repository.
 
 If stdin is empty, preen says `nothing on stdin` and exits rather than opening
 an empty pager.

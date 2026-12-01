@@ -5,6 +5,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Color and indent JSON** from stdin or a `.json` file (#85). Newline-delimited
+  JSON keeps every value. Optional `jq` adds indentation. Without it, preen
+  colors the input with its original indentation.
+
 ## [0.7.0]
 
 ### Added

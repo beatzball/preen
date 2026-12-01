@@ -716,9 +716,9 @@ layout_mode() {
   case "$m" in inline) echo inline ;; *) echo sbs ;; esac
 }
 
-# git diff --color=always paints the headers, so strip CSI escapes before the
-# sniff or "^--- " never matches. BSD sed has no \x1b, hence the printf.
-strip_ansi() { sed "s/$(printf '\033')\[[0-9;]*[a-zA-Z]//g"; }
+# Strip CSI escapes before sniffing or parsing colored input. BSD sed has no
+# \x1b, hence the printf. Extra sed expressions see the stripped line.
+strip_ansi() { LC_ALL=C sed -e "s/$(printf '\033')\[[0-9;]*[a-zA-Z]//g" "$@"; }
 
 # unified diff headers. "--- " alone is not enough: markdown uses it too, so
 # that pair only counts when "+++ " is there as well.
@@ -729,6 +729,27 @@ looks_like_diff() {
   printf '%s\n' "$top" | grep -q '^--- ' \
     && printf '%s\n' "$top" | grep -q '^+++ ' && return 0
   return 1
+}
+
+looks_like_json() {
+  [ "$(strip_ansi -n -e '
+    /[^[:space:]]/ {
+      s/^[[:space:]]*[{[].*/json/p
+      q
+    }
+  ' < "$1")" = json ]
+}
+
+# Without jq, keep common inline links, reference links and reference
+# definitions in Markdown. Skip quoted labels here so a JSON string that
+# contains a fragment like ]( cannot turn an array into Markdown.
+looks_like_md_link() {
+  [ "$(strip_ansi -En -e '
+    /[^[:space:]]/ {
+      s/^[[:space:]]*\[[^]"]*\](\(|\[|:).*/link/p
+      q
+    }
+  ' < "$1")" = link ]
 }
 
 # a terminal gets a pager, a pipe gets the bytes. less is checked rather than
@@ -785,10 +806,34 @@ pager() {
   esac
 }
 
+render_text_input() {
+  local input="$1" width="$WIDTH" pretty="$PREEN_BUFDIR/pretty.json"
+  local fenced="$PREEN_BUFDIR/fenced.md"
+  if looks_like_json "$input"; then
+    if command -v jq >/dev/null; then
+      # jq can emit earlier values before reporting a bad one later. Page
+      # the staged output only after the whole stream has parsed.
+      if { strip_ansi < "$input" | jq -C . > "$pretty"; } 2>/dev/null; then
+        pager < "$pretty"
+        return
+      fi
+    elif ! looks_like_md_link "$input"; then
+      # The code fence ends at EOF. Disable Glow's wrapping to keep long
+      # strings whole in the output and let the terminal handle display.
+      if { printf '%s\n' '~~~json'; strip_ansi < "$input"; } > "$fenced"; then
+        input="$fenced"
+        width=0
+      fi
+    fi
+  fi
+  need_glow
+  render_md "$width" "$input" | pager
+}
+
 # PREEN_BUF and PREEN_BUFDIR are global on purpose: the EXIT trap runs after the
 # function has returned, so a "local" would already be out of scope and set -u
 # would trip.
-render_stdin() {
+render_input() {
   # the buffer has to end in .md: glow 3 renders a file with any other
   # extension as plain text, so stdin markdown came out unstyled
   #
@@ -801,15 +846,14 @@ render_stdin() {
     || die "no temporary directory under TMPDIR=${TMPDIR:-/tmp}"
   PREEN_BUF="$PREEN_BUFDIR/input.md"
   trap 'rm -rf "$PREEN_BUFDIR"' EXIT
-  cat > "$PREEN_BUF"
-  [ -s "$PREEN_BUF" ] || die "nothing on stdin"
+  cat -- "$@" > "$PREEN_BUF" || die "could not read input"
+  [ "$#" -ne 0 ] || [ -s "$PREEN_BUF" ] || die "nothing on stdin"
   term_width
   if looks_like_diff "$PREEN_BUF"; then
     command -v delta >/dev/null || die "delta is not installed"
     delta_pipe "$(layout_mode)" "$WIDTH" < "$PREEN_BUF" | pager
   else
-    need_glow
-    render_md "$WIDTH" "$PREEN_BUF" | pager
+    render_text_input "$PREEN_BUF"
   fi
 }
 
@@ -1975,7 +2019,7 @@ case "${1:-}" in
     exit 0 ;;
   -h|--help)
     cat <<'H'
-preen — markdown and diffs in the terminal
+preen — markdown, diffs and JSON in the terminal
 
   preen                 auto: diffs in a git repo, else markdown
   preen md [DIR]        browse markdown files under DIR (default .)
@@ -1988,6 +2032,7 @@ preen — markdown and diffs in the terminal
   preen notes [diff [REV] | pr [NUMBER] | wt PATH | log SHA]
                         print saved review notes as plain Markdown
   preen FILE.md         render one file, paged, and quit
+  preen FILE.json       render JSON, paged, and quit
   ... | preen           render piped input and quit
   preen - < FILE        the same, said out loud
   preen --version       print preen's version (-V, or `preen version`)
@@ -2021,10 +2066,12 @@ goes back to the worktree list, ctrl-c quits. It is read-only as well: no
 checkout, no fetch, no stash, nothing is written to any worktree.
 
 a named file and piped input are both paged through less -R on a terminal, so
-the render stays up until you press q. Into a pipe they are written plain, with
-the color kept. A file always goes to glow; piped input picks its own renderer,
-a unified diff to delta and anything else to glow. The starting layout below
-applies to pipes too.
+the render stays up until you press q. Into a pipe they are written directly,
+with the color kept. Piped unified diffs go to delta, and Markdown goes to glow.
+Piped JSON objects, arrays and newline-delimited JSON are colored and indented
+with jq when available. jq is optional. Without it, glow colors JSON using
+its original indentation. A .json file uses the same input detection.
+The starting diff layout below applies to pipes too.
 
 keys inside the picker
   ctrl-d / ctrl-u            scroll the preview 8 lines
@@ -2049,8 +2096,11 @@ keys inside the picker
   ctrl-c   quit
 H
     exit 0 ;;
-  -) render_stdin; exit 0 ;;
-  "") [ -t 0 ] || { render_stdin; exit 0; } ;;
+  -) render_input; exit 0 ;;
+  "") [ -t 0 ] || { render_input; exit 0; } ;;
+  *.json)
+    [ -f "$1" ] || die "no such file: $1"
+    render_input "$1"; exit 0 ;;
   *)
     [ -f "$1" ] || die "no such file: $1"
     need_glow
