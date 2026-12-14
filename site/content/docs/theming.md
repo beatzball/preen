@@ -79,6 +79,11 @@ that preen switches between:
 `preen` invokes `delta --features sbs` or `delta --features inline` and nothing
 else changes.
 
+You do not need to write these features yourself. When your config has no
+`delta.sbs.side-by-side`, preen also asks for delta's built-in `side-by-side`
+feature, so a fresh account starts side-by-side and `ctrl-s` works. When you do
+set it, your value wins.
+
 **Keep `side-by-side` out of the main `[delta]` section.** Options set there
 beat options set by a feature. Put it back and it wins over both features,
 `ctrl-s` appears to do nothing, and there is no error to tell you why.

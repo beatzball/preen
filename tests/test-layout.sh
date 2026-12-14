@@ -75,8 +75,11 @@ piped() {
   tr '\n' ' ' < "$log"
 }
 
-SBS='start=sbs delta=sbs toggled=inline delta=inline '
-INL='start=inline delta=inline toggled=sbs delta=sbs '
+# Side-by-side asks for delta's own feature as well as the sbs name (#8 and the
+# fresh-account case at the end of this file).
+SBS_F='side-by-side sbs'
+SBS="start=sbs delta=$SBS_F toggled=inline delta=inline "
+INL="start=inline delta=inline toggled=sbs delta=$SBS_F "
 
 # ---- nothing set --------------------------------------------------------------
 assert_eq "$(picker "$d" diff)" "$SBS" "no setting starts side-by-side, ctrl-s flips to inline"
@@ -90,7 +93,7 @@ assert_eq "$(piped "$d")" "delta=inline " "preen.layout inline renders piped inp
 
 # ---- the environment variable wins ---------------------------------------------
 assert_eq "$(PREEN_LAYOUT=sbs picker "$d" diff)" "$SBS" "PREEN_LAYOUT=sbs beats preen.layout inline"
-assert_eq "$(PREEN_LAYOUT=sbs piped "$d")" "delta=sbs " "and on piped input"
+assert_eq "$(PREEN_LAYOUT=sbs piped "$d")" "delta=$SBS_F " "and on piped input"
 git -C "$d" config preen.layout sbs
 assert_eq "$(PREEN_LAYOUT=inline picker "$d" diff)" "$INL" "PREEN_LAYOUT=inline beats preen.layout sbs"
 # An empty PREEN_LAYOUT is unset, as it always was: it does not hide the config.
@@ -130,7 +133,7 @@ got="$(picker "$out" md)"
 assert_contains "$got" "start=sbs" "outside a repository with no setting is side-by-side"
 assert_eq "$(cat "$err")" "" "and prints nothing"
 assert_eq "$(cat "$err.rc")" "0" "and exits 0"
-assert_eq "$(piped "$out")" "delta=sbs " "piped input there is side-by-side"
+assert_eq "$(piped "$out")" "delta=$SBS_F " "piped input there is side-by-side"
 assert_eq "$(cat "$err")" "" "and prints nothing"
 assert_eq "$(cat "$err.rc")" "0" "and exits 0"
 
@@ -141,6 +144,45 @@ printf '[preen\nlayout = inline\n' > "$gcfg"
 got="$(picker "$out" md)"
 assert_contains "$got" "start=sbs" "an unreadable config starts side-by-side"
 assert_eq "$(cat "$err")" "" "and git's complaint is not printed"
-assert_eq "$(piped "$out")" "delta=sbs " "piped input with an unreadable config is side-by-side"
+assert_eq "$(piped "$out")" "delta=$SBS_F " "piped input with an unreadable config is side-by-side"
 assert_eq "$(cat "$err")" "" "and git's complaint is not printed"
 : > "$gcfg"
+
+# ---- the layouts need nothing in git config ------------------------------------
+# A packaged preen never runs install.sh, so a fresh account has no delta.sbs
+# feature. These run the real delta from outside any repository. delta reads
+# $HOME/.gitconfig and knows nothing of GIT_CONFIG_GLOBAL, so that is unset for
+# git and delta to read the same file.
+unset DELTA_FEATURES GIT_CONFIG_GLOBAL
+mktmpd fresh preen-layout-fresh
+HOME="$fresh"; XDG_CONFIG_HOME="$fresh/.config"
+trap 'rm -rf "$d" "$out" "$shim" "$home" "$fresh" "$gcfg" "${_preen_dep_shim:-}"' EXIT
+printf -- '--- a/f.txt\n+++ b/f.txt\n@@ -1 +1 @@\n-oldword\n+newword\n' > "$shim/words.diff"
+
+drawn() {
+  # drawn <layout> -> how the real delta drew the removed line, color stripped.
+  # Side-by-side puts it in a column, behind a │. Inline prints the bare text.
+  local line
+  line="$(cd "$out" && PREEN_LAYOUT="$1" "$PREEN" - < "$shim/words.diff" 2> "$err" |
+    sed "s/$(printf '\033')\[[0-9;]*[a-zA-Z]//g" | grep oldword)"
+  case "$line" in
+    *'│'*oldword*) printf 'columns' ;;
+    *oldword*)     printf 'plain' ;;
+    *)             printf 'nothing' ;;
+  esac
+}
+
+assert_eq "$(ls -A "$fresh")" "" "the fresh account's HOME is empty"
+assert_eq "$(drawn sbs)" "columns" "with an empty HOME, sbs is side-by-side"
+assert_eq "$(drawn inline)" "plain" "and inline is inline"
+
+# The user's own features of the same names still decide.
+git config --file "$fresh/.gitconfig" delta.sbs.side-by-side false
+assert_eq "$(drawn sbs)" "plain" "the user's delta.sbs beats preen's side-by-side"
+assert_eq "$(piped "$out")" "delta=sbs " "and preen adds no feature of its own over it"
+git config --file "$fresh/.gitconfig" --unset delta.sbs.side-by-side
+git config --file "$fresh/.gitconfig" delta.inline.side-by-side true
+assert_eq "$(drawn inline)" "columns" "the user's delta.inline beats preen's inline"
+# A delta.sbs that says nothing about the layout does not lose side-by-side.
+git config --file "$fresh/.gitconfig" delta.sbs.navigate true
+assert_eq "$(drawn sbs)" "columns" "a delta.sbs without the layout key stays side-by-side"

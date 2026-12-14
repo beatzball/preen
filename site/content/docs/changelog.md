@@ -15,6 +15,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- **Side-by-side works without `install.sh`.** A packaged preen, or a plain copy
+  of `bin/preen`, now starts side-by-side on a fresh account, and `ctrl-s`
+  flips it. Your own `delta.sbs` and `delta.inline` features still win.
+
 ## [0.8.0]
 
 ### Added

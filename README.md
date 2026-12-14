@@ -50,6 +50,10 @@ The installer is safe to run again. It:
 5. links `bin/preen` into `~/.local/bin`,
 6. tells you if that directory is not on your PATH.
 
+A packaged preen, or a plain copy of `bin/preen`, does not need the installer
+for the side-by-side layout or `ctrl-s`: preen asks delta for side-by-side
+itself. The installer adds the theme, the git alias and the difftool.
+
 ### Options
 
 | flag | effect |
@@ -247,6 +251,10 @@ The diff layout lives in two named delta features so `preen` can flip between th
 [delta "inline"]
     side-by-side = false
 ```
+
+The installer writes these. Without them, preen adds delta's built-in
+`side-by-side` feature, so the toggle still works. A `side-by-side` you set in
+`delta.sbs` or `delta.inline` wins.
 
 Keep `side-by-side` out of the main `[delta]` section. Options there beat feature options, and the toggle stops working.
 
