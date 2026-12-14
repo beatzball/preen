@@ -45,6 +45,7 @@ test-filenames.sh preen-wtroot2
 test-json.sh preen-dep+source
 test-json.sh preen-json
 test-layout.sh preen-dep+source
+test-layout.sh preen-layout-fresh
 test-layout.sh preen-layout-gcfg
 test-layout.sh preen-layout-home
 test-layout.sh preen-layout-out

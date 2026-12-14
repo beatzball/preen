@@ -336,7 +336,20 @@ render_commit() {
 }
 
 # the one delta invocation, shared by render_diff and the stdin path
-delta_pipe() { delta --features "$1" --paging=never --width "$2"; }
+#
+# install.sh writes the delta.sbs and delta.inline features into git config, but
+# a packaged preen never runs it. So when the user's config gives delta.sbs no
+# layout, preen adds delta's built-in side-by-side feature. It is not added over
+# a layout the user set: that feature turns line numbers on as well. inline is
+# delta's default, so it needs nothing.
+delta_pipe() {
+  local features="$1"
+  if [ "$features" = sbs ] &&
+     ! git config --get delta.sbs.side-by-side >/dev/null 2>&1; then
+    features="side-by-side sbs"
+  fi
+  delta --features "$features" --paging=never --width "$2"
+}
 
 # ---- worktrees ---------------------------------------------------------------
 # Agents work in git worktrees. This mode answers "what did each of them
